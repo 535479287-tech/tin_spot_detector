@@ -1,0 +1,49 @@
+name: Build Windows EXE
+
+on:
+  push:
+    branches: ["main", "master"]
+  workflow_dispatch:
+  release:
+    types: [published]
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Build EXE
+        run: |
+          pyinstaller --onefile --name tin_spot_detector detect_tin_spot.py
+
+      - name: Prepare package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force package | Out-Null
+          Copy-Item dist\tin_spot_detector.exe package\
+          Copy-Item run_batch_windows.bat package\
+          Copy-Item USER_GUIDE.md package\
+          Copy-Item 使用说明.md package\
+          New-Item -ItemType Directory -Force package\input_images | Out-Null
+          New-Item -ItemType Directory -Force package\ok_images | Out-Null
+          "Put AOI images here." | Out-File -Encoding utf8 package\input_images\README.txt
+          "Put OK reference images here when available." | Out-File -Encoding utf8 package\ok_images\README.txt
+
+      - name: Upload EXE package
+        uses: actions/upload-artifact@v4
+        with:
+          name: tin_spot_detector_windows
+          path: package/
