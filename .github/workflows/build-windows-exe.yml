@@ -4,8 +4,9 @@ on:
   push:
     branches: ["main", "master"]
   workflow_dispatch:
-  release:
-    types: [published]
+
+permissions:
+  contents: write
 
 jobs:
   build-windows:
@@ -41,9 +42,52 @@ jobs:
           New-Item -ItemType Directory -Force package\ok_images | Out-Null
           "Put AOI images here." | Out-File -Encoding utf8 package\input_images\README.txt
           "Put OK reference images here when available." | Out-File -Encoding utf8 package\ok_images\README.txt
+          Compress-Archive -Path package\* -DestinationPath tin_spot_detector_windows.zip -Force
 
       - name: Upload EXE package
         uses: actions/upload-artifact@v4
         with:
           name: tin_spot_detector_windows
           path: package/
+
+      - name: Publish latest GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "latest"
+          $title = "Tin Spot Detector Latest Windows EXE"
+          $notes = @"
+          自动发布的 Windows 版本。
+
+          构建分支：${{ github.ref_name }}
+          构建提交：${{ github.sha }}
+
+          下载建议：
+          - tin_spot_detector_windows.zip：完整包，含 exe、批量运行 bat、说明和输入文件夹。
+          - tin_spot_detector.exe：单文件命令行程序。
+          "@
+
+          gh release view $tag --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag `
+              dist\tin_spot_detector.exe `
+              tin_spot_detector_windows.zip `
+              --repo $env:GITHUB_REPOSITORY `
+              --target $env:GITHUB_SHA `
+              --title $title `
+              --notes $notes `
+              --latest
+          } else {
+            gh release upload $tag `
+              dist\tin_spot_detector.exe `
+              tin_spot_detector_windows.zip `
+              --repo $env:GITHUB_REPOSITORY `
+              --clobber
+            gh release edit $tag `
+              --repo $env:GITHUB_REPOSITORY `
+              --target $env:GITHUB_SHA `
+              --title $title `
+              --notes $notes `
+              --latest
+          }
